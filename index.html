@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CloudDraw — Твори в воздухе</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --sky-top: #4ea8de;
+      --sky-low: #a2d2ff;
+      --mc-grass: #55a630;
+      --mc-grass-dark: #2b9348;
+      --mc-dirt: #7f4f24;
+      --mc-dirt-dark: #582f0e;
+      --card-bg: rgba(255, 255, 255, 0.94);
+      --ink: #1b263b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; min-height: 100%; overflow-x: hidden;
+      font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif; color: var(--ink);
+      background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-low) 84%, var(--mc-grass) 84%, var(--mc-grass-dark) 90%, var(--mc-dirt) 90%, var(--mc-dirt-dark) 100%);
+    }
+    .mc-bg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+    .mc-sun {
+      position: absolute; top: 28px; right: 32px; width: 60px; height: 60px;
+      background: #fff3b0; box-shadow: 0 0 0 6px rgba(255, 243, 176, 0.35), 0 0 26px #ffd166;
+      animation: sunPulse 4s ease-in-out infinite;
+    }
+    @keyframes sunPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    .mc-cloud {
+      position: absolute; background: #ffffff;
+      box-shadow: inset -6px -6px 0 #dce5ec, 6px 6px 0 rgba(27, 38, 59, 0.1);
+      animation: moveCloud linear infinite;
+    }
+    .mc-cloud::before, .mc-cloud::after { content: ""; position: absolute; background: #ffffff; }
+    .mc-cloud.one { top: 9%; left: -200px; width: 150px; height: 40px; animation-duration: 34s; }
+    .mc-cloud.one::before { top: -18px; left: 26px; width: 76px; height: 20px; }
+    .mc-cloud.two { top: 24%; left: -260px; width: 200px; height: 48px; animation-duration: 46s; animation-delay: -11s; }
+    .mc-cloud.two::before { top: -22px; left: 42px; width: 98px; height: 24px; }
+    .mc-cloud.two::after { top: -15px; left: 124px; width: 54px; height: 18px; }
+    .mc-cloud.three { top: 46%; left: -180px; width: 136px; height: 36px; animation-duration: 29s; animation-delay: -6s; }
+    .mc-cloud.three::before { top: -16px; left: 34px; width: 64px; height: 18px; }
+    .mc-cloud.four { top: 65%; left: -230px; width: 176px; height: 44px; animation-duration: 40s; animation-delay: -21s; }
+    .mc-cloud.four::before { top: -18px; left: 48px; width: 84px; height: 20px; }
+    @keyframes moveCloud { from { transform: translateX(0); } to { transform: translateX(calc(100vw + 340px)); } }
+    .mc-block {
+      position: absolute; bottom: 8%; width: 24px; height: 24px;
+      border: 2px solid var(--ink); opacity: 0.55; animation: blockFloat 3.6s ease-in-out infinite;
+    }
+    .mc-block.b1 { left: 8%; background: #8ac926; }
+    .mc-block.b2 { right: 10%; background: #1982c4; animation-delay: -1.4s; }
+    @keyframes blockFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    #start-screen {
+      position: relative; z-index: 2; min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 18px 14px 12px;
+    }
+    .panel {
+      width: 100%; max-width: 520px; background: var(--card-bg);
+      border: 4px solid var(--ink); border-radius: 20px;
+      box-shadow: 0 9px 0 var(--ink), 0 18px 30px rgba(0, 0, 0, 0.22);
+      padding: 20px 18px; text-align: center; margin: auto 0;
+    }
+    .logo { font-size: 2.1rem; font-weight: 900; color: #1d3557; text-shadow: 2px 2px 0 #a8dadc; margin-bottom: 8px; }
+    .mascot-block { display: flex; flex-direction: column; align-items: center; margin: 6px 0 14px; }
+    .quote-box {
+      position: relative; background: #f1faee; border: 3px solid #1d3557; border-radius: 16px;
+      padding: 12px 16px; font-size: 1.15rem; font-weight: 800; color: #1d3557;
+      box-shadow: 0 4px 0 #1d3557; margin-bottom: 14px;
+    }
+    .quote-box::after {
+      content: ""; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%);
+      border-width: 12px 10px 0; border-style: solid; border-color: #1d3557 transparent transparent;
+    }
+    .mascot-svg {
+      width: 196px; height: 152px; animation: mascotHop 2.5s ease-in-out infinite;
+      filter: drop-shadow(0 8px 10px rgba(29, 53, 87, 0.22));
+    }
+    @keyframes mascotHop { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-9px) scale(1.03); } }
+    .guide-box {
+      text-align: left; background: #edf6f9; border: 2px solid #83c5be;
+      border-radius: 14px; padding: 13px 15px; margin-bottom: 12px;
+    }
+    .guide-box h2 { font-size: 1rem; font-weight: 800; color: #006d77; margin-bottom: 7px; }
+    .guide-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; line-height: 1.35; }
+    .guide-list b { color: #1d3557; }
+    .safe-note {
+      background: #e9f5db; border: 2px solid #718355; border-radius: 12px;
+      padding: 10px 12px; font-size: 0.84rem; font-weight: 600; color: #283618;
+      line-height: 1.35; margin-bottom: 16px;
+    }
+    .start-btn {
+      width: 100%; padding: 15px 22px; font-size: 1.25rem; font-weight: 900;
+      text-transform: uppercase; letter-spacing: 0.8px; color: #ffffff; background: #2b9348;
+      border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 0 var(--ink);
+      cursor: pointer; transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .start-btn:hover { background: #207538; }
+    .start-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+    .legal-note {
+      width: 100%; max-width: 640px; margin-top: 12px; padding: 6px 10px;
+      text-align: center; font-size: 0.72rem; line-height: 1.35; color: #555b6e;
+      background: rgba(255, 255, 255, 0.74); border-radius: 10px;
+    }
+    #draw-screen { display: none; position: fixed; inset: 0; z-index: 10; background: #111827; flex-direction: column; }
+    .stage { position: relative; flex: 1; width: 100%; height: 100%; overflow: hidden; }
+    #cam-video { position: absolute; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.45; }
+    #paint-canvas, #pointer-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #pointer-canvas { pointer-events: none; }
+    .hud-badge {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 15;
+      padding: 8px 16px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(17, 24, 39, 0.84); color: #f9fafb; font-size: 0.88rem; font-weight: 700;
+      white-space: nowrap; backdrop-filter: blur(6px);
+    }
+    .controls-bar {
+      position: relative; z-index: 20; background: rgba(24, 31, 48, 0.96);
+      border-top: 3px solid #374151; padding: 12px 10px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+    }
+    .swatch-btn {
+      width: 56px; height: 56px; border-radius: 12px; border: 3px solid #374151;
+      cursor: pointer; transition: transform 0.1s ease, border-color 0.15s ease;
+    }
+    .swatch-btn.active { border-color: #ffffff; transform: scale(1.08); box-shadow: 0 0 12px rgba(255, 255, 255, 0.45); }
+    .action-btn {
+      min-width: 56px; height: 56px; padding: 0 12px; border-radius: 12px;
+      border: 3px solid #4b5563; background: #1f2937; color: #ffffff;
+      font-size: 1.15rem; font-weight: 800; display: inline-flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 2px; cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease;
+    }
+    .action-btn span { font-size: 0.68rem; font-weight: 700; }
+    .action-btn.active { border-color: #ffffff; transform: scale(1.06); box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
+  </style>
+</head>
+<body>
+  <div class="mc-bg">
+    <div class="mc-sun"></div>
+    <div class="mc-cloud one"></div>
+    <div class="mc-cloud two"></div>
+    <div class="mc-cloud three"></div>
+    <div class="mc-cloud four"></div>
+    <div class="mc-block b1"></div>
+    <div class="mc-block b2"></div>
+  </div>
+  <main id="start-screen">
+    <div class="panel">
+      <div class="logo">☁️ CloudDraw</div>
+      <div class="mascot-block">
+        <div class="quote-box">Хочешь творить? Твори с CloudDraw</div>
+        <svg class="mascot-svg" viewBox="0 0 240 180" xmlns="http://www.w3.org/2000/svg">
+          <path d="M55 142 H185 C208 142 224 125 224 103 C224 83 209 67 190 64 C185 36 160 16 130 16 C106 16 85 29 75 49 C69 47 63 46 56 46 C31 46 12 66 12 91 C12 119 31 142 55 142 Z" fill="#ffffff" stroke="#1d3557" stroke-width="7" stroke-linejoin="round" />
+          <ellipse cx="76" cy="106" rx="11" ry="6" fill="#ffafcc" />
+          <ellipse cx="164" cy="106" rx="11" ry="6" fill="#ffafcc" />
+          <circle cx="92" cy="90" r="9" fill="#1d3557" />
+          <circle cx="95" cy="87" r="3" fill="#ffffff" />
+          <circle cx="148" cy="90" r="9" fill="#1d3557" />
+          <circle cx="151" cy="87" r="3" fill="#ffffff" />
+          <path d="M108 106 Q120 119 132 106" fill="none" stroke="#1d3557" stroke-width="6" stroke-linecap="round" />
+          <g transform="translate(178, 72) rotate(28)">
+            <rect x="0" y="24" width="12" height="54" rx="4" fill="#d4a373" stroke="#1d3557" stroke-width="4" />
+            <rect x="-1" y="14" width="14" height="12" fill="#adb5bd" stroke="#1d3557" stroke-width="4" />
+            <path d="M-2 14 C-4 0 6 -10 6 -12 C6 -10 16 0 14 14 Z" fill="#ff595e" stroke="#1d3557" stroke-width="4" />
+          </g>
+        </svg>
+      </div>
+      <div class="guide-box">
+        <h2>🎨 Как юзать CloudDraw:</h2>
+        <ul class="guide-list">
+          <li><b>1. Нажми «Начать»</b> и разреши доступ к камере (или рисуй сразу по экрану).</li>
+          <li><b>2. Подними указательный палец</b> — кисть повторит движение в воздухе.</li>
+          <li><b>3. Опусти указательный или сожми кулак</b>, чтобы сделать паузу.</li>
+        </ul>
+      </div>
+      <div class="safe-note">
+        🛡️ Приложение полностью безопасно: создано и проверено разработчиками (тобой и мной). Видеопоток обрабатывается локально в браузере и никуда не отправляется.
+      </div>
+      <button class="start-btn" id="start-btn">Начать</button>
+    </div>
+    <footer class="legal-note">
+      Идея интерактивного рисования взята за основу при создании проекта, но CloudDraw никак не использует, не представляет и не спонсирует другие бренды или сторонние компании.
+    </footer>
+  </main>
+  <section id="draw-screen">
+    <div class="stage">
+      <video id="cam-video" autoplay playsinline muted></video>
+      <canvas id="paint-canvas"></canvas>
+      <canvas id="pointer-canvas"></canvas>
+      <div class="hud-badge" id="hud-text">Запуск камеры...</div>
+    </div>
+    <div class="controls-bar">
+      <button class="swatch-btn active" data-color="#ff595e" style="background:#ff595e;" title="Красный"></button>
+      <button class="swatch-btn" data-color="#ffca3a" style="background:#ffca3a;" title="Жёлтый"></button>
+      <button class="swatch-btn" data-color="#8ac926" style="background:#8ac926;" title="Зелёный"></button>
+      <button class="swatch-btn" data-color="#1982c4" style="background:#1982c4;" title="Синий"></button>
+      <button class="swatch-btn" data-color="#ffffff" style="background:#ffffff;" title="Белый"></button>
+      <button class="action-btn" id="size-btn">🖌️<span>Размер: M</span></button>
+      <button class="action-btn" id="eraser-btn">🧽<span>Ластик</span></button>
+      <button class="action-btn" id="clear-btn">🗑️<span>Очистить</span></button>
+      <button class="action-btn" id="save-btn">💾<span>Скачать</span></button>
+      <button class="action-btn" id="back-btn">🏠<span>Меню</span></button>
+    </div>
+  </section>
+  <script>
+    const startScreen = document.getElementById("start-screen");
+    const drawScreen = document.getElementById("draw-screen");
+    const startBtn = document.getElementById("start-btn");
+    const backBtn = document.getElementById("back-btn");
+    const videoEl = document.getElementById("cam-video");
+    const paintCanvas = document.getElementById("paint-canvas");
+    const pointerCanvas = document.getElementById("pointer-canvas");
+    const hudText = document.getElementById("hud-text");
+    const pCtx = paintCanvas.getContext("2d");
+    const ptCtx = pointerCanvas.getContext("2d");
+    const sizes = [6, 12, 22];
+    const sizeNames = ["S", "M", "L"];
+    let color = "#ff595e", sizeIndex = 1, eraserOn = false, prevX = null, prevY = null, touchActive = false, cam = null;
+    function fitCanvases() {
+      const snap = document.createElement("canvas");
+      snap.width = paintCanvas.width;
+      snap.height = paintCanvas.height;
+      if (snap.width > 0 && snap.height > 0) snap.getContext("2d").drawImage(paintCanvas, 0, 0);
+      const barHeight = document.querySelector(".controls-bar").offsetHeight;
+      paintCanvas.width = window.innerWidth;
+      paintCanvas.height = Math.max(200, window.innerHeight - barHeight);
+      pointerCanvas.width = paintCanvas.width;
+      pointerCanvas.height = paintCanvas.height;
+      if (snap.width > 0 && snap.height > 0) pCtx.drawImage(snap, 0, 0);
+    }
+    window.addEventListener("resize", () => { if (drawScreen.style.display === "flex") fitCanvases(); });
+    function strokeLine(x1, y1, x2, y2) {
+      pCtx.save();
+      pCtx.lineCap = "round"; pCtx.lineJoin = "round"; pCtx.lineWidth = sizes[sizeIndex];
+      pCtx.globalCompositeOperation = eraserOn ? "destination-out" : "source-over";
+      pCtx.strokeStyle = eraserOn ? "rgba(0, 0, 0, 1)" : color;
+      pCtx.beginPath(); pCtx.moveTo(x1, y1); pCtx.lineTo(x2, y2); pCtx.stroke();
+      pCtx.restore();
+    }
+    function renderPointer(x, y, drawing) {
+      ptCtx.clearRect(0, 0, pointerCanvas.width, pointerCanvas.height);
+      ptCtx.beginPath(); ptCtx.arc(x, y, sizes[sizeIndex] / 2 + 4, 0, Math.PI * 2);
+      ptCtx.fillStyle = eraserOn ? "rgba(255, 255, 255, 0.45)" : color;
+      ptCtx.fill(); ptCtx.lineWidth = drawing ? 4 : 2; ptCtx.strokeStyle = drawing ? "#ffffff" : "#9ca3af"; ptCtx.stroke();
+    }
+    paintCanvas.addEventListener("pointerdown", (e) => { touchActive = true; prevX = e.offsetX; prevY = e.offsetY; });
+    paintCanvas.addEventListener("pointermove", (e) => { if (!touchActive) return; strokeLine(prevX, prevY, e.offsetX, e.offsetY); prevX = e.offsetX; prevY = e.offsetY; });
+    window.addEventListener("pointerup", () => { touchActive = false; prevX = null; prevY = null; });
+    document.querySelectorAll(".swatch-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        eraserOn = false;
+        document.getElementById("eraser-btn").classList.remove("active");
+        document.querySelectorAll(".swatch-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active"); color = btn.dataset.color;
+      });
+    });
+    document.getElementById("size-btn").addEventListener("click", (e) => {
+      sizeIndex = (sizeIndex + 1) % sizes.length;
+      e.currentTarget.querySelector("span").textContent = `Размер: ${sizeNames[sizeIndex]}`;
+    });
+    document.getElementById("eraser-btn").addEventListener("click", (e) => {
+      eraserOn = !eraserOn;
+      e.currentTarget.classList.toggle("active", eraserOn);
+    });
+    document.getElementById("clear-btn").addEventListener("click", () => pCtx.clearRect(0, 0, paintCanvas.width, paintCanvas.height));
+    document.getElementById("save-btn").addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = "clouddraw.png"; link.href = paintCanvas.toDataURL("image/png"); link.click();
+    });
+    backBtn.addEventListener("click", () => { drawScreen.style.display = "none"; startScreen.style.display = "flex"; });
+    async function startHands() {
+      if (typeof Hands === "undefined") { hudText.textContent = "Режим рисования пальцем по экрану"; return; }
+      const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.65, minTrackingConfidence: 0.6 });
+      hands.onResults((res) => {
+        if (res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
+          const lm = res.multiHandLandmarks[0];
+          const x = (1 - lm[8].x) * paintCanvas.width;
+          const y = lm[8].y * paintCanvas.height;
+          const active = lm[8].y < lm[6].y && lm[12].y > lm[10].y;
+          renderPointer(x, y, active);
+          if (active) {
+            hudText.textContent = "✏️ Рисуем!";
+            if (prevX !== null && prevY !== null) strokeLine(prevX, prevY, x, y);
+            prevX = x; prevY = y;
+          } else {
+            hudText.textContent = "✋ Пауза (подними указательный палец)";
+            prevX = null; prevY = null;
+          }
+        } else {
+          ptCtx.clearRect(0, 0, pointerCanvas.width, pointerCanvas.height);
+          hudText.textContent = "Покажи руку камере или рисуй по экрану";
+          prevX = null; prevY = null;
+        }
+      });
+      try {
+        cam = new Camera(videoEl, { onFrame: async () => { await hands.send({ image: videoEl }); }, width: 640, height: 480 });
+        await cam.start();
+        hudText.textContent = "Камера готова! Подними указательный палец";
+      } catch (err) {
+        hudText.textContent = "Камера недоступна — рисуй по экрану";
+      }
+    }
+    startBtn.addEventListener("click", () => {
+      startScreen.style.display = "none"; drawScreen.style.display = "flex"; fitCanvases();
+      if (!cam) startHands();
+    });
+  </script>
+</body>
+</html>
